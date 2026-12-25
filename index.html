@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MOTOLBA</title>
- <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://jsdelivr.net"></script>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; background: #f0f2f5; color: #1c1e21; }
@@ -39,7 +39,6 @@
 </head>
 <body>
   <div class="container">
-    <!-- AUTH SCREEN -->
     <div id="authView" class="auth-box">
       <h1 style="letter-spacing: 3px; font-size: 32px; color: #0066ff;">MOTOLBA</h1>
       <p id="authSubtitle" style="color: #65676b;">Sign in to connect</p>
@@ -47,24 +46,20 @@
       <input type="email" id="emailInput" placeholder="Email address" />
       <input type="password" id="passwordInput" placeholder="Password" />
       <button id="authSubmitBtn" style="width: 100%;" onclick="handleAuth()">Log In</button>
-      <p style="margin-top: 16px;">
-        <a href="#" id="toggleAuthLink" onclick="toggleAuthMode(event)" style="color: #0066ff; text-decoration: none; font-weight: 600;">Need an account? Sign Up</a>
+      <p style="margin-top: 12px;">
+        <button type="button" id="toggleAuthBtn" class="secondary" style="width: 100%;" onclick="toggleAuthMode()">Need an account? Sign Up</button>
       </p>
     </div>
 
-    <!-- MAIN APP -->
     <div id="appView" class="hidden">
       <header>
         <h1>MOTOLBA</h1>
         <button class="danger" onclick="signOut()">Sign Out</button>
       </header>
-
       <div class="tabs">
         <div id="feedTab" class="tab active" onclick="switchTab('feed')">Public Feed</div>
         <div id="chatTab" class="tab" onclick="switchTab('chat')">Private Messages</div>
       </div>
-
-      <!-- PUBLIC FEED -->
       <div id="feedSection">
         <div class="box">
           <textarea id="postInput" rows="2" placeholder="What's on your mind?"></textarea>
@@ -72,13 +67,11 @@
         </div>
         <div id="postsList"></div>
       </div>
-
-      <!-- PRIVATE MESSAGING -->
       <div id="chatSection" class="hidden">
         <div id="usersList"></div>
         <div id="conversationView" class="hidden">
           <div style="padding: 12px 16px; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between; align-items: center;">
-            <button class="secondary" onclick="closeChat()">← Back</button>
+            <button class="secondary" onclick="closeChat()">Back</button>
             <strong id="chatPartnerName">Chat</strong>
             <span style="width: 60px;"></span>
           </div>
@@ -93,56 +86,46 @@
   </div>
 
   <script>
-    // 🔴 PASTE YOUR SUPABASE CREDENTIALS BELOW
-    const SUPABASE_URL = 'YOUR_SUPABASE_PROJECT_URL';
-    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
-    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+   const SUPABASE_URL = 'https://nbiglicbqqiwytttuavm.supabase.co';
 
+       const SUPABASE_ANON_KEY = 'sb_publishable_zxW6llxmVema73Cfrtcg0g_7g16N55i';
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     let currentUser = null;
     let isSignUp = false;
     let selectedUser = null;
 
     db.auth.onAuthStateChange((_event, session) => {
-      currentUser = session?.user || null;
+      currentUser = session ? session.user : null;
       document.getElementById('authView').classList.toggle('hidden', !!currentUser);
       document.getElementById('appView').classList.toggle('hidden', !currentUser);
-      if (currentUser) {
-        loadPosts();
-        loadUsers();
-        subscribeRealtime();
-      }
+      if (currentUser) { loadPosts(); loadUsers(); subscribeRealtime(); }
     });
 
-    function toggleAuthMode(e) {
-      e.preventDefault();
+    function toggleAuthMode() {
       isSignUp = !isSignUp;
       document.getElementById('usernameInput').classList.toggle('hidden', !isSignUp);
       document.getElementById('authSubmitBtn').innerText = isSignUp ? 'Create Account' : 'Log In';
       document.getElementById('authSubtitle').innerText = isSignUp ? 'Join MOTOLBA today' : 'Sign in to connect';
-      document.getElementById('toggleAuthLink').innerText = isSignUp ? 'Already have an account? Log In' : 'Need an account? Sign Up';
+      document.getElementById('toggleAuthBtn').innerText = isSignUp ? 'Already have an account? Log In' : 'Need an account? Sign Up';
     }
 
     async function handleAuth() {
       const email = document.getElementById('emailInput').value.trim();
       const password = document.getElementById('passwordInput').value;
       const username = document.getElementById('usernameInput').value.trim();
-
       if (isSignUp) {
         if (!username) return alert('Please enter a username.');
         const { data, error } = await db.auth.signUp({ email, password });
         if (error) return alert(error.message);
-        if (data.user) {
-          await db.from('profiles').insert([{ id: data.user.id, username }]);
-        }
+        if (data.user) await db.from('profiles').insert([{ id: data.user.id, username }]);
       } else {
         const { error } = await db.auth.signInWithPassword({ email, password });
         if (error) alert(error.message);
       }
     }
 
-    async function signOut() {
-      await db.auth.signOut();
-    }
+    async function signOut() { await db.auth.signOut(); }
 
     function switchTab(tab) {
       document.getElementById('feedTab').classList.toggle('active', tab === 'feed');
@@ -152,36 +135,12 @@
     }
 
     async function loadPosts() {
-      const { data } = await db
-        .from('posts')
-        .select('id, content, created_at, profiles(username), reactions(id, user_id), comments(id, content, profiles(username))')
-        .order('created_at', { ascending: false });
-
-      const container = document.getElementById('postsList');
-      container.innerHTML = (data || []).map(post => {
+      const { data } = await db.from('posts').select('id, content, created_at, profiles(username), reactions(id, user_id), comments(id, content, profiles(username))').order('created_at', { ascending: false });
+      document.getElementById('postsList').innerHTML = (data || []).map(post => {
         const liked = post.reactions.some(r => r.user_id === currentUser.id);
-        const commentsHtml = post.comments.map(c =>
-          `<div class="comment-item"><strong>@${c.profiles?.username || 'user'}:</strong> ${escapeHtml(c.content)}</div>`
-        ).join('');
-
-        return `
-          <div class="card">
-            <span class="username">@${post.profiles?.username || 'user'}</span>
-            <div class="post-text">${escapeHtml(post.content)}</div>
-            <div class="actions">
-              <button class="${liked ? '' : 'secondary'}" onclick="toggleLike('${post.id}', ${liked})">
-                ❤️ ${post.reactions.length} ${liked ? 'Liked' : 'Like'}
-              </button>
-            </div>
-            <div class="comments">
-              ${commentsHtml}
-              <div class="row">
-                <input type="text" id="comment-${post.id}" placeholder="Write a comment..." />
-                <button onclick="addComment('${post.id}')">Reply</button>
-              </div>
-            </div>
-          </div>
-        `;
+        const uname = post.profiles ? post.profiles.username : 'user';
+        const commentsHtml = post.comments.map(c => '<div class="comment-item"><strong>@' + safeText(c.profiles ? c.profiles.username : 'user') + ':</strong> ' + safeText(c.content) + '</div>').join('');
+        return '<div class="card"><span class="username">@' + safeText(uname) + '</span><div class="post-text">' + safeText(post.content) + '</div><div class="actions"><button class="' + (liked ? '' : 'secondary') + '" onclick="toggleLike(\'' + post.id + '\', ' + liked + ')">❤️ ' + post.reactions.length + ' ' + (liked ? 'Liked' : 'Like') + '</button></div><div class="comments">' + commentsHtml + '<div class="row"><input type="text" id="comment-' + post.id + '" placeholder="Write a comment..." /><button onclick="addComment(\'' + post.id + '\')">Reply</button></div></div></div>';
       }).join('');
     }
 
@@ -193,18 +152,19 @@
     }
 
     async function toggleLike(postId, alreadyLiked) {
-      if (alreadyLiked) {
-        await db.from('reactions').delete().match({ post_id: postId, user_id: currentUser.id });
-      } else {
-        await db.from('reactions').insert([{ post_id: postId, user_id: currentUser.id, type: '❤️' }]);
-      }
+      if (alreadyLiked) await db.from('reactions').delete().match({ post_id: postId, user_id: currentUser.id });
+      else await db.from('reactions').insert([{ post_id: postId, user_id: currentUser.id, type: '❤️' }]);
     }
 
     async function addComment(postId) {
-      const input = document.getElementById(`comment-${postId}`);
+      const input = document.getElementById('comment-' + postId);
       if (!input.value.trim()) return;
       await db.from('comments').insert([{ post_id: postId, user_id: currentUser.id, content: input.value.trim() }]);
       input.value = '';
     }
 
     async function loadUsers() {
+      const { data } = await db.from('profiles').select('*').neq('id', currentUser.id);
+      document.getElementById('usersList').innerHTML = '<div style="padding:14px 16px; font-weight:bold; color:#65676b;">Select a user to message:</div>' + (data || []).map(u => '<div class="user-item" onclick="openChat(\'' + u.id + '\', \'' + safeText(u.username) + '\')"><strong>@' + safeText(u.username) + '</strong><span style="color:#0066ff; font-weight:600;">Message →</span></div>').join('');
+    }
+
