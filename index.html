@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MOTOLBA</title>
+ <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: #f0f2f5; color: #1c1e21; }
+    .container { max-width: 600px; margin: 0 auto; min-height: 100vh; background: #fff; box-shadow: 0 0 10px rgba(0,0,0,0.05); }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid #ddd; position: sticky; top: 0; background: #fff; z-index: 10; }
+    header h1 { margin: 0; font-size: 22px; letter-spacing: 2px; font-weight: 900; color: #0066ff; }
+    button { background: #0066ff; color: #fff; border: none; padding: 10px 16px; border-radius: 8px; font-weight: bold; cursor: pointer; }
+    button.secondary { background: #e4e6eb; color: #050505; }
+    button.danger { background: #ff3b30; }
+    input, textarea { width: 100%; padding: 12px; margin-bottom: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 15px; }
+    .auth-box { padding: 40px 24px; text-align: center; }
+    .tabs { display: flex; border-bottom: 1px solid #ddd; }
+    .tab { flex: 1; padding: 14px; text-align: center; font-weight: bold; cursor: pointer; background: #fff; color: #65676b; border-bottom: 3px solid transparent; }
+    .tab.active { color: #0066ff; border-bottom-color: #0066ff; }
+    .box { padding: 16px; border-bottom: 8px solid #f0f2f5; }
+    .card { padding: 16px; border-bottom: 1px solid #eee; }
+    .username { font-weight: bold; color: #050505; margin-bottom: 6px; display: block; }
+    .post-text { font-size: 16px; margin: 8px 0 12px; white-space: pre-wrap; }
+    .actions { display: flex; gap: 10px; margin-bottom: 10px; }
+    .comments { background: #f7f8fa; padding: 10px; border-radius: 8px; font-size: 14px; }
+    .comment-item { margin-bottom: 6px; }
+    .row { display: flex; gap: 8px; margin-top: 8px; }
+    .row input { margin-bottom: 0; }
+    .user-item { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid #eee; cursor: pointer; }
+    .user-item:hover { background: #f7f8fa; }
+    .chat-box { height: 60vh; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 8px; background: #f9f9fb; }
+    .bubble { padding: 10px 14px; border-radius: 16px; max-width: 75%; word-wrap: break-word; }
+    .me { background: #0066ff; color: #fff; align-self: flex-end; }
+    .them { background: #e4e6eb; color: #000; align-self: flex-start; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- AUTH SCREEN -->
+    <div id="authView" class="auth-box">
+      <h1 style="letter-spacing: 3px; font-size: 32px; color: #0066ff;">MOTOLBA</h1>
+      <p id="authSubtitle" style="color: #65676b;">Sign in to connect</p>
+      <input type="text" id="usernameInput" class="hidden" placeholder="Choose a username" />
+      <input type="email" id="emailInput" placeholder="Email address" />
+      <input type="password" id="passwordInput" placeholder="Password" />
+      <button id="authSubmitBtn" style="width: 100%;" onclick="handleAuth()">Log In</button>
+      <p style="margin-top: 16px;">
+        <a href="#" id="toggleAuthLink" onclick="toggleAuthMode(event)" style="color: #0066ff; text-decoration: none; font-weight: 600;">Need an account? Sign Up</a>
+      </p>
+    </div>
+
+    <!-- MAIN APP -->
+    <div id="appView" class="hidden">
+      <header>
+        <h1>MOTOLBA</h1>
+        <button class="danger" onclick="signOut()">Sign Out</button>
+      </header>
+
+      <div class="tabs">
+        <div id="feedTab" class="tab active" onclick="switchTab('feed')">Public Feed</div>
+        <div id="chatTab" class="tab" onclick="switchTab('chat')">Private Messages</div>
+      </div>
+
+      <!-- PUBLIC FEED -->
+      <div id="feedSection">
+        <div class="box">
+          <textarea id="postInput" rows="2" placeholder="What's on your mind?"></textarea>
+          <button onclick="createPost()">Post to Public Feed</button>
+        </div>
+        <div id="postsList"></div>
+      </div>
+
+      <!-- PRIVATE MESSAGING -->
+      <div id="chatSection" class="hidden">
+        <div id="usersList"></div>
+        <div id="conversationView" class="hidden">
+          <div style="padding: 12px 16px; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between; align-items: center;">
+            <button class="secondary" onclick="closeChat()">← Back</button>
+            <strong id="chatPartnerName">Chat</strong>
+            <span style="width: 60px;"></span>
+          </div>
+          <div id="messagesList" class="chat-box"></div>
+          <div class="row" style="padding: 12px;">
+            <input type="text" id="messageInput" placeholder="Write a private message..." />
+            <button onclick="sendMessage()">Send</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 🔴 PASTE YOUR SUPABASE CREDENTIALS BELOW
+    const SUPABASE_URL = 'YOUR_SUPABASE_PROJECT_URL';
+    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let currentUser = null;
+    let isSignUp = false;
+    let selectedUser = null;
+
+    db.auth.onAuthStateChange((_event, session) => {
+      currentUser = session?.user || null;
+      document.getElementById('authView').classList.toggle('hidden', !!currentUser);
+      document.getElementById('appView').classList.toggle('hidden', !currentUser);
+      if (currentUser) {
+        loadPosts();
+        loadUsers();
+        subscribeRealtime();
+      }
+    });
+
+    function toggleAuthMode(e) {
+      e.preventDefault();
+      isSignUp = !isSignUp;
+      document.getElementById('usernameInput').classList.toggle('hidden', !isSignUp);
+      document.getElementById('authSubmitBtn').innerText = isSignUp ? 'Create Account' : 'Log In';
+      document.getElementById('authSubtitle').innerText = isSignUp ? 'Join MOTOLBA today' : 'Sign in to connect';
+      document.getElementById('toggleAuthLink').innerText = isSignUp ? 'Already have an account? Log In' : 'Need an account? Sign Up';
+    }
+
+    async function handleAuth() {
+      const email = document.getElementById('emailInput').value.trim();
+      const password = document.getElementById('passwordInput').value;
+      const username = document.getElementById('usernameInput').value.trim();
+
+      if (isSignUp) {
+        if (!username) return alert('Please enter a username.');
+        const { data, error } = await db.auth.signUp({ email, password });
+        if (error) return alert(error.message);
+        if (data.user) {
+          await db.from('profiles').insert([{ id: data.user.id, username }]);
+        }
+      } else {
+        const { error } = await db.auth.signInWithPassword({ email, password });
+        if (error) alert(error.message);
+      }
+    }
+
+    async function signOut() {
+      await db.auth.signOut();
+    }
+
+    function switchTab(tab) {
+      document.getElementById('feedTab').classList.toggle('active', tab === 'feed');
+      document.getElementById('chatTab').classList.toggle('active', tab === 'chat');
+      document.getElementById('feedSection').classList.toggle('hidden', tab !== 'feed');
+      document.getElementById('chatSection').classList.toggle('hidden', tab !== 'chat');
+    }
+
+    async function loadPosts() {
+      const { data } = await db
+        .from('posts')
+        .select('id, content, created_at, profiles(username), reactions(id, user_id), comments(id, content, profiles(username))')
+        .order('created_at', { ascending: false });
+
+      const container = document.getElementById('postsList');
+      container.innerHTML = (data || []).map(post => {
+        const liked = post.reactions.some(r => r.user_id === currentUser.id);
+        const commentsHtml = post.comments.map(c =>
+          `<div class="comment-item"><strong>@${c.profiles?.username || 'user'}:</strong> ${escapeHtml(c.content)}</div>`
+        ).join('');
+
+        return `
+          <div class="card">
+            <span class="username">@${post.profiles?.username || 'user'}</span>
+            <div class="post-text">${escapeHtml(post.content)}</div>
+            <div class="actions">
+              <button class="${liked ? '' : 'secondary'}" onclick="toggleLike('${post.id}', ${liked})">
+                ❤️ ${post.reactions.length} ${liked ? 'Liked' : 'Like'}
+              </button>
+            </div>
+            <div class="comments">
+              ${commentsHtml}
+              <div class="row">
+                <input type="text" id="comment-${post.id}" placeholder="Write a comment..." />
+                <button onclick="addComment('${post.id}')">Reply</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function createPost() {
+      const input = document.getElementById('postInput');
+      if (!input.value.trim()) return;
+      await db.from('posts').insert([{ user_id: currentUser.id, content: input.value.trim() }]);
+      input.value = '';
+    }
+
+    async function toggleLike(postId, alreadyLiked) {
+      if (alreadyLiked) {
+        await db.from('reactions').delete().match({ post_id: postId, user_id: currentUser.id });
+      } else {
+        await db.from('reactions').insert([{ post_id: postId, user_id: currentUser.id, type: '❤️' }]);
+      }
+    }
+
+    async function addComment(postId) {
+      const input = document.getElementById(`comment-${postId}`);
+      if (!input.value.trim()) return;
+      await db.from('comments').insert([{ post_id: postId, user_id: currentUser.id, content: input.value.trim() }]);
+      input.value = '';
+    }
+
+    async function loadUsers() {
