@@ -53,6 +53,8 @@
 
     <div id="appView" class="hidden">
       <header>
+        <div id="settingsTab" class="tab" onclick="switchTab('settings')">Account Settings</div>
+
         <h1>MOTOLBA</h1>
         <button class="danger" onclick="signOut()">Sign Out</button>
       </header>
@@ -81,6 +83,20 @@
             <button onclick="sendMessage()">Send</button>
           </div>
         </div>
+        <div id="settingsSection" class="hidden">
+  <div class="box">
+    <h3 style="margin-top:0;">Profile Details</h3>
+    <input type="text" id="editUsername" placeholder="Your username" />
+    <textarea id="editBio" rows="2" placeholder="Tell people about yourself..."></textarea>
+    <button onclick="saveProfile()">Save Profile</button>
+  </div>
+  <div class="box">
+    <h3 style="margin-top:0;">Security</h3>
+    <input type="password" id="newPasswordInput" placeholder="New password (min 6 chars)" />
+    <button class="secondary" onclick="changePassword()">Update Password</button>
+  </div>
+</div>
+
       </div>
     </div>
   </div>
@@ -132,6 +148,39 @@
     async function signOut() { if (db) await db.auth.signOut(); }
 
     function switchTab(tab) {
+  document.getElementById('feedTab').classList.toggle('active', tab === 'feed');
+  document.getElementById('chatTab').classList.toggle('active', tab === 'chat');
+  document.getElementById('settingsTab').classList.toggle('active', tab === 'settings');
+  document.getElementById('feedSection').classList.toggle('hidden', tab !== 'feed');
+  document.getElementById('chatSection').classList.toggle('hidden', tab !== 'chat');
+  document.getElementById('settingsSection').classList.toggle('hidden', tab !== 'settings');
+  if (tab === 'settings') loadProfile();
+}
+async function loadProfile() {
+  const { data } = await db.from('profiles').select('*').eq('id', currentUser.id).single();
+  if (data) {
+    document.getElementById('editUsername').value = data.username || '';
+    document.getElementById('editBio').value = data.bio || '';
+  }
+}
+async function saveProfile() {
+  const username = document.getElementById('editUsername').value.trim();
+  const bio = document.getElementById('editBio').value.trim();
+  if (!username) return alert('Username cannot be empty.');
+  const { error } = await db.from('profiles').update({ username, bio }).eq('id', currentUser.id);
+  if (error) return alert(error.message);
+  alert('Profile updated!');
+  loadPosts();
+}
+async function changePassword() {
+  const password = document.getElementById('newPasswordInput').value;
+  if (password.length < 6) return alert('Password must be at least 6 characters.');
+  const { error } = await db.auth.updateUser({ password });
+  if (error) return alert(error.message);
+  document.getElementById('newPasswordInput').value = '';
+  alert('Password updated!');
+}
+
       document.getElementById('feedTab').classList.toggle('active', tab === 'feed');
       document.getElementById('chatTab').classList.toggle('active', tab === 'chat');
       document.getElementById('feedSection').classList.toggle('hidden', tab !== 'feed');
